@@ -1,1 +1,684 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON GRAZE // 霓虹擦彈者</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@400;700;900&display=swap');
 
+        :root {
+            --bg-color: #07070c;
+            --neon-cyan: #00f3ff;
+            --neon-pink: #ff0055;
+            --neon-yellow: #ffe600;
+            --neon-purple: #b537f2;
+            --neon-green: #00ff88;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+            color: #ffffff;
+            touch-action: none; /* 防止手機滑動誤觸滾動與縮放 */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        /* 抬頭顯示器 (HUD) */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            padding: 20px 28px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .score-box {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .score-label {
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        #score-val {
+            font-size: 2.4rem;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 0 15px rgba(0, 243, 255, 0.6);
+            line-height: 1.1;
+        }
+
+        .combo-box {
+            text-align: right;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        #combo-val {
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: var(--neon-yellow);
+            text-shadow: 0 0 15px rgba(255, 230, 0, 0.7);
+            transition: transform 0.08s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #mult-val {
+            font-size: 0.9rem;
+            color: var(--neon-cyan);
+            letter-spacing: 1px;
+        }
+
+        /* 暫停按鈕 */
+        .pause-btn {
+            pointer-events: auto;
+            background: rgba(0, 243, 255, 0.1);
+            border: 1px solid rgba(0, 243, 255, 0.4);
+            color: var(--neon-cyan);
+            padding: 6px 14px;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 0.8rem;
+            border-radius: 4px;
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: all 0.15s;
+            margin-top: 8px;
+        }
+
+        .pause-btn:hover {
+            background: rgba(0, 243, 255, 0.25);
+            box-shadow: 0 0 12px rgba(0, 243, 255, 0.5);
+        }
+
+        /* 3秒看懂的極簡開場浮水印 */
+        #tutorial-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+            width: 90%;
+            max-width: 600px;
+        }
+
+        .game-title {
+            font-size: 3rem;
+            font-weight: 900;
+            letter-spacing: 4px;
+            background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 12px rgba(0, 243, 255, 0.4));
+            margin-bottom: 12px;
+        }
+
+        .rule-pills {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        .pill {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            color: #e0e6ed;
+            backdrop-filter: blur(4px);
+        }
+
+        .pill span {
+            color: var(--neon-yellow);
+            font-weight: 700;
+        }
+
+        .start-prompt {
+            font-size: 1rem;
+            color: var(--neon-cyan);
+            letter-spacing: 2px;
+            animation: pulse 1.2s infinite alternate;
+        }
+
+        @keyframes pulse {
+            from { opacity: 0.4; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1.03); }
+        }
+
+        /* 底部狀態列 (血量、衝刺冷卻、升級經驗條) */
+        .hud-bottom {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .bars-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .hp-container {
+            display: flex;
+            gap: 6px;
+        }
+
+        .hp-pip {
+            width: 24px;
+            height: 8px;
+            background: var(--neon-cyan);
+            box-shadow: 0 0 8px var(--neon-cyan);
+            border-radius: 2px;
+            transition: all 0.2s;
+        }
+
+        .hp-pip.lost {
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: none;
+        }
+
+        .dash-bar-wrap {
+            flex: 1;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #dash-bar {
+            width: 100%;
+            height: 100%;
+            background: var(--neon-yellow);
+            box-shadow: 0 0 10px var(--neon-yellow);
+            transition: width 0.05s linear;
+        }
+
+        .xp-bar-wrap {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        #xp-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--neon-purple), var(--neon-pink));
+            box-shadow: 0 0 10px var(--neon-pink);
+            transition: width 0.15s ease-out;
+        }
+
+        /* Roguelike 三選一卡片彈窗 */
+        #upgrade-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(7, 7, 12, 0.85);
+            backdrop-filter: blur(8px);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 20;
+            padding: 20px;
+        }
+
+        .modal-header {
+            font-size: 1.8rem;
+            font-weight: 900;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 15px rgba(0, 243, 255, 0.6);
+            margin-bottom: 6px;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        .modal-sub {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        .cards-container {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        .upgrade-card {
+            background: linear-gradient(145deg, rgba(20, 22, 36, 0.95), rgba(10, 11, 18, 0.98));
+            border: 1px solid rgba(0, 243, 255, 0.3);
+            border-radius: 12px;
+            padding: 24px 20px;
+            width: 260px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .upgrade-card:hover {
+            transform: translateY(-8px) scale(1.03);
+            border-color: var(--neon-yellow);
+            box-shadow: 0 10px 30px rgba(255, 230, 0, 0.25);
+        }
+
+        .card-key {
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .card-icon {
+            font-size: 2.5rem;
+            margin-bottom: 14px;
+            filter: drop-shadow(0 0 10px currentColor);
+        }
+
+        .card-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 10px;
+        }
+
+        .card-desc {
+            font-size: 0.85rem;
+            color: #a8b2d1;
+            line-height: 1.5;
+        }
+
+        /* 暫停畫面遮罩 */
+        #pause-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(7, 7, 12, 0.82);
+            backdrop-filter: blur(6px);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 25;
+            padding: 20px;
+        }
+
+        .pause-title {
+            font-size: 3rem;
+            font-weight: 900;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 20px var(--neon-cyan);
+            letter-spacing: 4px;
+            margin-bottom: 12px;
+            text-align: center;
+        }
+
+        .pause-sub {
+            color: #a8b2d1;
+            margin-bottom: 28px;
+            font-size: 1rem;
+            text-align: center;
+        }
+
+        /* 死亡結算畫面 */
+        #gameover-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(7, 7, 12, 0.88);
+            backdrop-filter: blur(6px);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 30;
+            padding: 20px;
+            animation: fadeIn 0.25s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .go-title {
+            font-size: 3.2rem;
+            font-weight: 900;
+            color: var(--neon-pink);
+            text-shadow: 0 0 25px rgba(255, 0, 85, 0.8);
+            letter-spacing: 3px;
+            margin-bottom: 6px;
+        }
+
+        .rank-badge {
+            background: rgba(255, 230, 0, 0.15);
+            border: 1px solid var(--neon-yellow);
+            color: var(--neon-yellow);
+            padding: 6px 18px;
+            border-radius: 20px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            margin-bottom: 24px;
+            box-shadow: 0 0 15px rgba(255, 230, 0, 0.2);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            width: 100%;
+            max-width: 440px;
+            margin-bottom: 28px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 16px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.5);
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #fff;
+        }
+
+        .stat-value.highlight {
+            color: var(--neon-cyan);
+        }
+
+        .restart-btn {
+            background: var(--neon-pink);
+            color: #fff;
+            border: none;
+            padding: 16px 40px;
+            font-size: 1.1rem;
+            font-weight: 900;
+            font-family: inherit;
+            border-radius: 6px;
+            cursor: pointer;
+            letter-spacing: 2px;
+            box-shadow: 0 0 20px rgba(255, 0, 85, 0.6);
+            transition: all 0.15s;
+        }
+
+        .restart-btn:hover {
+            transform: scale(1.05);
+            background: #ff2a70;
+            box-shadow: 0 0 30px rgba(255, 0, 85, 0.9);
+        }
+
+        /* 橫式手機虛擬操作介面 */
+        #mobile-controls {
+            display: none;
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        #joystick-zone {
+            position: absolute;
+            bottom: 24px;
+            left: 28px;
+            width: 130px;
+            height: 130px;
+            border-radius: 50%;
+            background: rgba(0, 243, 255, 0.06);
+            border: 2px solid rgba(0, 243, 255, 0.25);
+            pointer-events: auto;
+            touch-action: none;
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 52px;
+            height: 52px;
+            margin-top: -26px;
+            margin-left: -26px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 243, 255, 0.65), rgba(0, 243, 255, 0.2));
+            border: 2px solid var(--neon-cyan);
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.5);
+            pointer-events: none;
+            transition: transform 0.04s linear;
+        }
+
+        #mobile-dash-btn {
+            position: absolute;
+            bottom: 36px;
+            right: 34px;
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            background: rgba(255, 230, 0, 0.14);
+            border: 2px solid var(--neon-yellow);
+            color: var(--neon-yellow);
+            font-family: inherit;
+            font-weight: 900;
+            font-size: 0.95rem;
+            letter-spacing: 1px;
+            box-shadow: 0 0 20px rgba(255, 230, 0, 0.25);
+            pointer-events: auto;
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            transition: transform 0.08s, background 0.1s;
+        }
+
+        #mobile-dash-btn:active {
+            transform: scale(0.9);
+            background: rgba(255, 230, 0, 0.35);
+            box-shadow: 0 0 30px rgba(255, 230, 0, 0.6);
+        }
+
+        /* 直式螢幕旋轉提示 */
+        #rotate-warning {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(7, 7, 12, 0.95);
+            z-index: 100;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .rotate-icon {
+            font-size: 3.5rem;
+            margin-bottom: 16px;
+            animation: rotatePhone 2s infinite ease-in-out;
+        }
+
+        @keyframes rotatePhone {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-90deg); }
+        }
+
+        @media (pointer: coarse), (max-width: 960px) {
+            #mobile-controls { display: block; }
+            .hud-bottom { max-width: 280px; }
+        }
+
+        @media (max-height: 520px) {
+            #hud { padding: 10px 20px; }
+            #score-val { font-size: 1.6rem; }
+            #combo-val { font-size: 1.5rem; }
+            .game-title { font-size: 2rem; margin-bottom: 6px; }
+            .rule-pills { margin-bottom: 10px; gap: 6px; }
+            .pill { font-size: 0.72rem; padding: 4px 10px; }
+            .upgrade-card { width: 30%; padding: 12px 10px; }
+            .card-icon { font-size: 1.8rem; margin-bottom: 6px; }
+            .card-title { font-size: 0.95rem; margin-bottom: 4px; }
+            .card-desc { font-size: 0.72rem; line-height: 1.3; }
+            .modal-header { font-size: 1.3rem; }
+            .modal-sub { font-size: 0.75rem; margin-bottom: 12px; }
+            .go-title { font-size: 2.2rem; }
+            .stats-grid { gap: 8px; margin-bottom: 14px; }
+            .stat-card { padding: 8px; }
+            .stat-value { font-size: 1.2rem; }
+            .restart-btn { padding: 10px 28px; font-size: 0.95rem; }
+        }
+
+        @media (orientation: portrait) and (pointer: coarse) {
+            #rotate-warning { display: flex; }
+        }
+
+        @media (max-width: 640px) {
+            .game-title { font-size: 2rem; }
+            .upgrade-card { width: 100%; padding: 16px; }
+            .go-title { font-size: 2.2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD 介面 -->
+    <div id="hud">
+        <div class="hud-top">
+            <div class="score-box">
+                <span class="score-label">SCORE // 總分</span>
+                <span id="score-val">0</span>
+            </div>
+            <div class="combo-box">
+                <div id="combo-val">0x</div>
+                <div id="mult-val">倍率 1.0x</div>
+                <button class="pause-btn" id="pause-btn">PAUSE [P / ESC]</button>
+            </div>
+        </div>
+
+        <!-- 3秒看懂規則浮水印 -->
+        <div id="tutorial-overlay">
+            <div class="game-title">NEON GRAZE</div>
+            <div class="rule-pills">
+                <div class="pill"><span>WASD / 方向鍵</span> 移動</div>
+                <div class="pill"><span>滑鼠</span> 自動瞄準射擊</div>
+                <div class="pill"><span>空白鍵 / 右鍵</span> 無敵衝刺</div>
+                <div class="pill"><span>貼近敵人擦彈</span> 能量與倍率暴增</div>
+            </div>
+            <div class="start-prompt">任意移動或點擊滑鼠立即開戰</div>
+        </div>
+
+        <div class="hud-bottom">
+            <div class="bars-row">
+                <div class="hp-container" id="hp-container"></div>
+                <div class="dash-bar-wrap" title="衝刺能量 (SPACE)">
+                    <div id="dash-bar"></div>
+                </div>
+            </div>
+            <div class="xp-bar-wrap" title="系統超頻進度">
+                <div id="xp-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 橫式手機虛擬操作介面 -->
+    <div id="mobile-controls">
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+        <button id="mobile-dash-btn">DASH</button>
+    </div>
+
+    <!-- 直式旋轉提示 -->
+    <div id="rotate-warning">
+        <div class="rotate-icon">📱</div>
+        <div style="font-size: 1.3rem; font-weight: 900; color: var(--neon-cyan); margin-bottom: 8px;">請將手機橫放以獲得最佳體驗</div>
+        <div style="font-size: 0.85rem; color: #a8b2d1; margin-bottom: 20px;">本遊戲專為橫式雙手操作設計</div>
+        <button class="restart-btn" style="padding: 10px 24px; font-size: 0.9rem; background: rgba(0,243,255,0.2); border: 1px solid var(--neon-cyan);" onclick="this.parentElement.style.display='none'">仍要繼續</button>
+    </div>
+
+    <!-- Roguelike 三選一強化 -->
+    <div id="upgrade-modal">
+        <div class="modal-header">SYSTEM OVERCLOCK // 系統超頻</div>
+        <div class="modal-sub">選擇一項核心模組強化 (可按數字鍵 1 / 2 / 3 快速選擇)</div>
+        <div class="cards-container" id="car
